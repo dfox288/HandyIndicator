@@ -38,8 +38,10 @@ public class BlockStateModelSetMixin {
 
     @Inject(method = "<init>(Ljava/util/Map;Lnet/minecraft/client/renderer/block/dispatch/BlockStateModel;)V", at = @At("TAIL"))
     private void handyindicator$onInit(Map<BlockState, BlockStateModel> map, BlockStateModel missingModel, CallbackInfo ci) {
-        TextureAtlas atlas = (TextureAtlas) Minecraft.getInstance().getTextureManager()
-                .getTexture(TextureAtlas.LOCATION_BLOCKS);
+        // 26.4: the texture manager now hands out GPU texture handles, not atlases;
+        // atlases are looked up by id on the AtlasManager.
+        TextureAtlas atlas = Minecraft.getInstance().getAtlasManager()
+                .getAtlasOrThrow(Identifier.withDefaultNamespace("blocks"));
         TextureAtlasSprite sprite = atlas.getSprite(
                 Identifier.fromNamespaceAndPath("handyindicator", "block/indicator"));
         Material.Baked bakedMaterial = new Material.Baked(sprite, false);

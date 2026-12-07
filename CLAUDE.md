@@ -6,13 +6,13 @@ A Fabric mod that shows subtle visual indicators on container blocks (chests, ho
 
 ## Tech Stack
 
-- **Minecraft**: 26.3 (unobfuscated — no mappings needed)
-- **Fabric Loader**: 0.19.5
-- **Fabric API**: 0.160.6+26.3
-- **Fabric Loom**: 1.18.2 (Gradle 9.7.1)
+- **Minecraft**: 26.4-rc-1 (unobfuscated — no mappings needed)
+- **Fabric Loader**: 0.20.1
+- **Fabric API**: 0.169.1+26.4
+- **Fabric Loom**: 1.19.7 (Gradle 9.9.3)
 - **Java**: 25
-- **YACL**: 3.9.6+26.3-fabric (soft dependency, via Modrinth Maven `maven.modrinth:yacl`)
-- **ModMenu**: 21.0.0-beta.1 (soft dependency)
+- **YACL**: 3.9.11+26.4-fabric (soft dependency, via Modrinth Maven `maven.modrinth:yacl`)
+- **ModMenu**: 22.0.0-beta.2 (soft dependency)
 
 ## Build
 
@@ -56,3 +56,10 @@ On config save, the mod forces chunk re-renders and refreshes all container bloc
 - `ContainerStateHelper` evaluates container contents and updates blockstates
 - Overlay models rendered via `BlockModelShaperMixin` for resource pack compatibility
 - Block color providers tint indicator overlays based on config colors
+
+## Client game tests
+
+`./gradlew runClientGameTest` (with `JAVA_HOME` on JDK 25) launches a real client in a fresh world and
+runs `src/gametest` (never shipped), saving screenshots to `build/run/clientGameTest/screenshots/`.
+Run it on every Minecraft port: it caught 26.4 breaks that compiled clean and passed `audit_mixins.py`.
+

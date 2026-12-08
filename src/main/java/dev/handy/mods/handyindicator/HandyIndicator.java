@@ -16,6 +16,9 @@ import net.minecraft.world.level.block.DispenserBlock;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
+import dev.handy.mods.handyindicator.net.ServerPresencePayload;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerConfigurationNetworking;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 import java.util.ArrayDeque;
@@ -55,6 +58,11 @@ public class HandyIndicator implements ModInitializer {
     @Override
     public void onInitialize() {
         HandyIndicatorConfig.load();
+
+        // Listening on this channel tells clients that the server has the mod; clients
+        // refuse to join servers without it (see HandyIndicatorClient).
+        PayloadTypeRegistry.serverboundConfiguration().register(ServerPresencePayload.TYPE, ServerPresencePayload.CODEC);
+        ServerConfigurationNetworking.registerGlobalReceiver(ServerPresencePayload.TYPE, (payload, context) -> {});
 
         // Queue all loaded chunks for gradual refresh after server starts
         ServerTickEvents.END_SERVER_TICK.register(this::processRefreshQueue);

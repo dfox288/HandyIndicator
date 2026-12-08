@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.1
+
+- Joining a server that doesn't have Handy Indicator now stops with a clear message instead of loading a scrambled world (blocks in the wrong places, walking through walls). The mod must be installed on the server too, and servers need 2.5.1 or newer.
+
 ## 2.5.0
 
 Updated for the **Minecraft 26.4** release.

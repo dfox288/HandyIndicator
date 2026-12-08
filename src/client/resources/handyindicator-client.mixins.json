@@ -3,7 +3,8 @@
     "package": "dev.handy.mods.handyindicator.mixin.client",
     "compatibilityLevel": "JAVA_25",
     "client": [
-        "BlockStateModelSetMixin"
+        "BlockStateModelSetMixin",
+        "ClientCommonPacketListenerImplAccessor"
     ],
     "injectors": {
         "defaultRequire": 1

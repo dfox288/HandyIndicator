@@ -1,9 +1,17 @@
 package dev.handy.mods.handyindicator.gametest;
 
 import dev.handy.mods.handyindicator.HandyIndicator;
+import dev.handy.mods.handyindicator.client.HandyIndicatorClient;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerConnection;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestDedicatedServerContext;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.core.BlockPos;
 
 import java.nio.file.Path;
@@ -54,6 +62,28 @@ public class IndicatorClientGameTest implements FabricClientGameTest {
 			world.getServer().runCommand("item replace block %d %d %d container.0 with minecraft:air"
 					.formatted(barrel.getX(), barrel.getY(), barrel.getZ()));
 			context.waitFor(mc -> !hasItems(mc.level, barrel));
+		}
+
+		// A dedicated server with the mod must be joinable (the server check must not lock players out).
+		try (TestDedicatedServerContext server = context.worldBuilder().createServer();
+				TestDedicatedServerConnection connection = server.connect()) {
+			check(context.computeOnClient(mc -> mc.level != null) && !HandyIndicatorClient.refusedServer,
+					"should join a dedicated server that has the mod");
+		}
+
+		// A vanilla server must be refused before any world data arrives. Needs a running vanilla
+		// 26.4 server in offline mode; set HANDYINDICATOR_VANILLA_PORT=<port>.
+		String vanillaPort = System.getenv("HANDYINDICATOR_VANILLA_PORT");
+		if (vanillaPort != null) {
+			context.runOnClient(mc -> ConnectScreen.startConnecting(new TitleScreen(), mc,
+					ServerAddress.parseString("localhost:" + vanillaPort),
+					new ServerData("vanilla", "localhost:" + vanillaPort, ServerData.Type.OTHER), false, null));
+			context.waitForScreen(DisconnectedScreen.class);
+			check(HandyIndicatorClient.refusedServer, "the disconnect must come from our server check");
+			check(context.computeOnClient(mc -> mc.level == null), "must not enter the world of a vanilla server");
+			context.takeScreenshot("handyindicator-4-vanilla-server-refused");
+			System.out.println("[handyindicator-gametest] vanilla server refused");
+			context.setScreen(TitleScreen::new);
 		}
 	}
 

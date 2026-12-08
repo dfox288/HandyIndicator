@@ -1,5 +1,6 @@
 {
 	"config.handyindicator.title": "Handy Indicator",
+	"handyindicator.disconnect.server_missing": "This server does not have Handy Indicator (2.5.1 or newer).\n\nHandy Indicator must be installed on the server as well, or the world shows up scrambled. Ask the server owner to add it, or remove the mod to play here.",
 
 	"config.handyindicator.category.general": "General",
 	"config.handyindicator.category.blocks": "Blocks",

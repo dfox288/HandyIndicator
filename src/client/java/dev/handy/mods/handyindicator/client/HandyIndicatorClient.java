@@ -33,11 +33,12 @@ public class HandyIndicatorClient implements ClientModInitializer {
             }
         });
 
-        // Tint sources: indicator (index 0), fuel (index 1), ready (index 2)
+        // Tint sources: indicator (index 0), fuel (index 1), ready (index 2), full (index 3)
         BlockTintSource indicatorTint = (state) -> HandyIndicator.getIndicatorColor();
         BlockTintSource fuelTint = (state) -> HandyIndicator.getFuelColor();
         BlockTintSource readyTint = (state) -> HandyIndicator.getReadyColor();
-        List<BlockTintSource> tintSources = List.of(indicatorTint, fuelTint, readyTint);
+        BlockTintSource fullTint = (state) -> HandyIndicator.getFullColor();
+        List<BlockTintSource> tintSources = List.of(indicatorTint, fuelTint, readyTint, fullTint);
 
         // Register color providers for any block that has our mixin-injected
         // properties.

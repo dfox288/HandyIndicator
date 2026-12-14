@@ -59,6 +59,12 @@ public class BlockStateModelSetMixin {
         BlockStateModelPart potPart = new OverlayBlockModelPart(potQuads, bakedMaterial, false);
         BlockStateModelPart chestPart = new OverlayBlockModelPart(chestQuads, bakedMaterial, false);
         BlockStateModelPart readyPart = new OverlayBlockModelPart(readyQuads, bakedMaterial, false);
+        // Same crowns in the "full" colour (tint index 3)
+        BlockStateModelPart standardFullPart = new OverlayBlockModelPart(
+                OverlayQuadFactory.createStandardOverlay(sprite, 3), bakedMaterial, true);
+        BlockStateModelPart chestFullPart = new OverlayBlockModelPart(
+                OverlayQuadFactory.createChestOverlay(sprite, 3), bakedMaterial, false);
+        List<BakedQuad> doubleChestFullQuads = OverlayQuadFactory.createDoubleChestOverlay(sprite, 3);
 
         // Pre-build double chest overlay rotations per facing
         BlockStateModelPart doubleChestNorth = new OverlayBlockModelPart(
@@ -69,15 +75,24 @@ public class BlockStateModelSetMixin {
                 OverlayQuadFactory.rotateQuadsY(doubleChestQuads, 180), bakedMaterial, false);
         BlockStateModelPart doubleChestWest = new OverlayBlockModelPart(
                 OverlayQuadFactory.rotateQuadsY(doubleChestQuads, 270), bakedMaterial, false);
+        BlockStateModelPart doubleChestFullNorth = new OverlayBlockModelPart(
+                OverlayQuadFactory.rotateQuadsY(doubleChestFullQuads, 0), bakedMaterial, false);
+        BlockStateModelPart doubleChestFullEast = new OverlayBlockModelPart(
+                OverlayQuadFactory.rotateQuadsY(doubleChestFullQuads, 90), bakedMaterial, false);
+        BlockStateModelPart doubleChestFullSouth = new OverlayBlockModelPart(
+                OverlayQuadFactory.rotateQuadsY(doubleChestFullQuads, 180), bakedMaterial, false);
+        BlockStateModelPart doubleChestFullWest = new OverlayBlockModelPart(
+                OverlayQuadFactory.rotateQuadsY(doubleChestFullQuads, 270), bakedMaterial, false);
 
         for (Map.Entry<BlockState, BlockStateModel> entry : map.entrySet()) {
             BlockState state = entry.getKey();
             Block block = state.getBlock();
+            boolean full = state.hasProperty(HandyIndicator.FULL) && state.getValue(HandyIndicator.FULL);
 
             if (block instanceof BarrelBlock || block instanceof HopperBlock || block instanceof DispenserBlock) {
                 if (state.getValue(HandyIndicator.HAS_ITEMS)) {
                     entry.setValue(new CompositeBlockStateModel(
-                            entry.getValue(), List.of(standardPart)));
+                            entry.getValue(), List.of(full ? standardFullPart : standardPart)));
                 }
             } else if (block instanceof CrafterBlock) {
                 // Crafter has two separate indicators: has_items (standard) and has_items_ready (green)
@@ -117,16 +132,22 @@ public class BlockStateModelSetMixin {
                 ChestType type = state.getValue(ChestBlock.TYPE);
                 if (type == ChestType.SINGLE) {
                     entry.setValue(new CompositeBlockStateModel(
-                            entry.getValue(), List.of(chestPart)));
+                            entry.getValue(), List.of(full ? chestFullPart : chestPart)));
                 } else if (type == ChestType.LEFT) {
                     Direction facing = state.getValue(ChestBlock.FACING);
-                    BlockStateModelPart doubleOverlay = switch (facing) {
-                        case NORTH -> doubleChestNorth;
-                        case EAST -> doubleChestEast;
-                        case SOUTH -> doubleChestSouth;
-                        case WEST -> doubleChestWest;
-                        default -> doubleChestNorth;
-                    };
+                    BlockStateModelPart doubleOverlay = full
+                            ? switch (facing) {
+                                case EAST -> doubleChestFullEast;
+                                case SOUTH -> doubleChestFullSouth;
+                                case WEST -> doubleChestFullWest;
+                                default -> doubleChestFullNorth;
+                            }
+                            : switch (facing) {
+                                case EAST -> doubleChestEast;
+                                case SOUTH -> doubleChestSouth;
+                                case WEST -> doubleChestWest;
+                                default -> doubleChestNorth;
+                            };
                     entry.setValue(new CompositeBlockStateModel(
                             entry.getValue(), List.of(doubleOverlay)));
                 }
@@ -134,7 +155,7 @@ public class BlockStateModelSetMixin {
             } else if (block instanceof ShulkerBoxBlock) {
                 if (state.getValue(HandyIndicator.HAS_ITEMS)) {
                     entry.setValue(new CompositeBlockStateModel(
-                            entry.getValue(), List.of(standardPart)));
+                            entry.getValue(), List.of(full ? standardFullPart : standardPart)));
                 }
             }
         }

@@ -36,6 +36,9 @@ public class HandyIndicator implements ModInitializer {
     public static final BooleanProperty HAS_INPUT = BooleanProperty.create("has_input");
     public static final BooleanProperty HAS_FUEL = BooleanProperty.create("has_fuel");
     public static final BooleanProperty HAS_ITEMS_READY = BooleanProperty.create("has_items_ready");
+    /** Every slot holds a full stack, so the container takes no more items. Only on blocks
+     *  that also have {@link #HAS_ITEMS} (hoppers, droppers, dispensers, barrels, chests, shulker boxes). */
+    public static final BooleanProperty FULL = BooleanProperty.create("full");
 
     /** Mask that drops the alpha byte from a packed ARGB int — config stores RGB only,
      *  but YACL's color picker hands back full ARGB. AND with this on every save. */
@@ -76,6 +79,7 @@ public class HandyIndicator implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             refreshQueued = false;
             pendingRefresh.clear();
+            ContainerStateHelper.clearPending();
         });
 
         LOGGER.info("Loaded!");
@@ -93,6 +97,8 @@ public class HandyIndicator implements ModInitializer {
             }
         }
 
+        ContainerStateHelper.flushPending();
+
         // Process a batch each tick
         for (int i = 0; i < CHUNKS_PER_TICK && !pendingRefresh.isEmpty(); i++) {
             ContainerStateHelper.refreshChunk(pendingRefresh.poll());
@@ -105,6 +111,10 @@ public class HandyIndicator implements ModInitializer {
 
     public static int getFuelColor() {
         return HandyIndicatorConfig.get().fuelColor & RGB_MASK;
+    }
+
+    public static int getFullColor() {
+        return HandyIndicatorConfig.get().fullColor & RGB_MASK;
     }
 
     public static int getReadyColor() {

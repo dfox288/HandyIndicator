@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.6.0
+
+- **Full containers get a red crown.** When a hopper, chest, barrel, dropper, dispenser or shulker box has no room left, its crown turns red, so you can see at a glance where a sorter or farm is backing up. A double chest turns red once both halves are full.
+- The red crown stays steady while a backed-up line keeps moving. It switches back once the container drops below about 90% full.
+- New settings: turn the red crown on or off, and pick its colour.
+- Fixed: containers filled up by hoppers topping up existing stacks were not always recognised.
+- **Update the server and every player together.** Players and servers on 2.6.0 can't join with older versions (and the other way round); the game shows a message saying so.
+
 ## 2.5.1
 
 - Joining a server that doesn't have Handy Indicator now stops with a clear message instead of loading a scrambled world (blocks in the wrong places, walking through walls). The mod must be installed on the server too, and servers need 2.5.1 or newer.

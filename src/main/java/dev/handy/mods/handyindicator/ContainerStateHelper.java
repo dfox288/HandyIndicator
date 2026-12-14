@@ -1,5 +1,6 @@
 package dev.handy.mods.handyindicator;
 
+import dev.handy.mods.handyindicator.config.HandyIndicatorConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
@@ -20,7 +21,11 @@ import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.IntFunction;
+import java.util.function.Supplier;
 
 public final class ContainerStateHelper {
 
@@ -32,11 +37,7 @@ public final class ContainerStateHelper {
             if (!(be instanceof Container container)) continue;
             BlockState state = be.getBlockState();
             if (state.hasProperty(HandyIndicator.HAS_ITEMS)) {
-                if (be instanceof ChestBlockEntity) {
-                    updateChestHasItems(be, container);
-                } else {
-                    updateHasItems(be, container);
-                }
+                applyNow(be, container);
             }
             if (state.hasProperty(HandyIndicator.HAS_INPUT)) {
                 List<ItemStack> items = new ArrayList<>();
@@ -65,44 +66,135 @@ public final class ContainerStateHelper {
         }
     }
 
-    public static void updateHasItems(BlockEntity entity, Container container) {
-        updateHasItemsCore(entity, () -> anyNonEmpty(container));
+    /** Re-evaluates HAS_ITEMS/FULL for any container block entity that carries them. */
+    public static void refresh(BlockEntity entity, Container container) {
+        if (!entity.getBlockState().hasProperty(HandyIndicator.HAS_ITEMS)) return;
+        if (entity.getLevel() instanceof ServerLevel level && level.getServer().isSameThread()) {
+            // A hopper moving an item takes one out and puts one in, often within the same
+            // tick; a backed-up line flips "full" off and on again every transfer. Look once
+            // at the end of the tick instead, so flips that cancel out cost nothing.
+            pending.add(entity);
+        } else {
+            applyNow(entity, container);
+        }
     }
 
-    private static boolean anyNonEmpty(Container container) {
-        for (int i = 0; i < container.getContainerSize(); i++) {
-            if (!container.getItem(i).isEmpty()) return true;
+    /** Containers changed this tick, evaluated at its end. Server thread only. */
+    private static final Set<BlockEntity> pending = new LinkedHashSet<>();
+
+    /** Called at the end of every server tick. */
+    public static void flushPending() {
+        if (pending.isEmpty()) return;
+        List<BlockEntity> batch = new ArrayList<>(pending);
+        pending.clear();
+        for (BlockEntity entity : batch) {
+            if (!entity.isRemoved() && entity instanceof Container container) {
+                applyNow(entity, container);
+            }
         }
-        return false;
     }
 
-    private static boolean anyNonEmpty(List<ItemStack> inventory) {
-        for (ItemStack stack : inventory) {
-            if (!stack.isEmpty()) return true;
+    public static void clearPending() {
+        pending.clear();
+    }
+
+    private static void applyNow(BlockEntity entity, Container container) {
+        if (!entity.getBlockState().hasProperty(HandyIndicator.HAS_ITEMS)) return;
+        if (entity instanceof ChestBlockEntity) {
+            applyChestHasItems(entity, container);
+        } else {
+            applyHasItems(entity, container);
         }
-        return false;
+    }
+
+    private static void applyHasItems(BlockEntity entity, Container container) {
+        updateFillCore(entity, () -> keepFull(entity.getBlockState(),
+                fill(container.getContainerSize(), container::getItem),
+                () -> share(container.getContainerSize(), container::getItem)));
+    }
+
+    /** What a container holds: anything at all, and whether every slot holds a full stack. */
+    record Fill(boolean any, boolean full) {
+        static final Fill EMPTY = new Fill(false, false);
+    }
+
+    /** One pass over the slots; stops as soon as the answer can no longer change
+     *  (something found and a slot not full), which is the common case. */
+    static Fill fill(int size, IntFunction<ItemStack> slots) {
+        boolean any = false;
+        boolean full = size > 0;
+        for (int i = 0; i < size; i++) {
+            ItemStack stack = slots.apply(i);
+            if (stack.isEmpty()) {
+                full = false;
+            } else {
+                any = true;
+                if (stack.getCount() < stack.getMaxStackSize()) full = false;
+            }
+            if (any && !full) break;
+        }
+        return new Fill(any, full);
     }
 
     /**
-     * Common path for the two updateHasItems overloads. Reads the block's HAS_ITEMS
-     * property, evaluates the supplied non-empty check (lazily — only fires when the
-     * block is enabled), and writes back if the value changed.
+     * A container turns full at 100% but only stops being full below this share. A
+     * backed-up hopper line loses and regains one item every transfer; without the
+     * margin its crown would blink between the two colours a few times a second.
      */
-    private static void updateHasItemsCore(BlockEntity entity, java.util.function.BooleanSupplier hasContents) {
-        if (entity.getLevel() == null || entity.getLevel().isClientSide()) return;
+    static final double STAY_FULL_ABOVE = 0.9;
+
+    /** Share of the container's capacity in use, 0..1 (like a comparator reading). */
+    static double share(int size, IntFunction<ItemStack> slots) {
+        if (size == 0) return 0;
+        double sum = 0;
+        for (int i = 0; i < size; i++) {
+            ItemStack stack = slots.apply(i);
+            if (!stack.isEmpty()) sum += (double) stack.getCount() / stack.getMaxStackSize();
+        }
+        return sum / size;
+    }
+
+    /** Applies the margin: a container that is full now stays full while nearly full. */
+    private static Fill keepFull(BlockState state, Fill fill, java.util.function.DoubleSupplier share) {
+        if (fill.any() && !fill.full() && state.hasProperty(HandyIndicator.FULL)
+                && state.getValue(HandyIndicator.FULL) && share.getAsDouble() >= STAY_FULL_ABOVE) {
+            return new Fill(true, true);
+        }
+        return fill;
+    }
+
+    /** Number of block-state writes this mod made since start; read by the performance test. */
+    public static volatile long stateWrites;
+
+    private static void write(Level level, BlockPos pos, BlockState next) {
+        stateWrites++;
+        level.setBlock(pos, next, Block.UPDATE_CLIENTS);
+    }
+
+    /** Applies HAS_ITEMS, and FULL where the block has it. Writes only on a change. */
+    private static BlockState withFill(BlockState state, Fill fill) {
+        BlockState next = state.setValue(HandyIndicator.HAS_ITEMS, fill.any());
+        if (next.hasProperty(HandyIndicator.FULL)) {
+            next = next.setValue(HandyIndicator.FULL, fill.full() && HandyIndicatorConfig.get().showFull);
+        }
+        return next;
+    }
+
+    /**
+     * Common path for the two updateHasItems overloads. The slot scan runs lazily, only
+     * when the block is enabled.
+     */
+    private static void updateFillCore(BlockEntity entity, Supplier<Fill> contents) {
+        Level level = entity.getLevel();
+        if (level == null || level.isClientSide()) return;
 
         BlockState state = entity.getBlockState();
         if (!state.hasProperty(HandyIndicator.HAS_ITEMS)) return;
 
-        boolean hasItems = HandyIndicator.isBlockEnabled(state.getBlock()) && hasContents.getAsBoolean();
-
-        boolean currentValue = state.getValue(HandyIndicator.HAS_ITEMS);
-        if (currentValue != hasItems) {
-            entity.getLevel().setBlock(
-                    entity.getBlockPos(),
-                    state.setValue(HandyIndicator.HAS_ITEMS, hasItems),
-                    Block.UPDATE_CLIENTS
-            );
+        Fill fill = HandyIndicator.isBlockEnabled(state.getBlock()) ? contents.get() : Fill.EMPTY;
+        BlockState next = withFill(state, fill);
+        if (next != state) {
+            write(level, entity.getBlockPos(), next);
         }
     }
 
@@ -129,17 +221,15 @@ public final class ContainerStateHelper {
         boolean currentFuel = state.getValue(HandyIndicator.HAS_FUEL);
 
         if (currentInput != hasInput || currentFuel != hasFuel) {
-            entity.getLevel().setBlock(
-                    entity.getBlockPos(),
+            write(entity.getLevel(), entity.getBlockPos(),
                     state.setValue(HandyIndicator.HAS_INPUT, hasInput)
-                         .setValue(HandyIndicator.HAS_FUEL, hasFuel),
-                    Block.UPDATE_CLIENTS
-            );
+                         .setValue(HandyIndicator.HAS_FUEL, hasFuel));
         }
     }
 
-    public static void updateChestHasItems(BlockEntity entity, Container container) {
-        if (entity.getLevel() == null || entity.getLevel().isClientSide()) {
+    private static void applyChestHasItems(BlockEntity entity, Container container) {
+        Level level = entity.getLevel();
+        if (level == null || level.isClientSide()) {
             return;
         }
 
@@ -148,71 +238,60 @@ public final class ContainerStateHelper {
             return;
         }
 
-        Block block = state.getBlock();
-        boolean thisHasItems = false;
+        boolean enabled = HandyIndicator.isBlockEnabled(state.getBlock());
+        Fill unified = enabled ? fill(container.getContainerSize(), container::getItem) : Fill.EMPTY;
 
-        if (HandyIndicator.isBlockEnabled(block)) {
-            for (int i = 0; i < container.getContainerSize(); i++) {
-                if (!container.getItem(i).isEmpty()) {
-                    thisHasItems = true;
-                    break;
-                }
-            }
-        }
-
-        // For double chests, check the neighbor half too
-        boolean unified = thisHasItems;
+        // A double chest shows one indicator: it has items if either half does,
+        // and it is full only when both halves are.
         ChestType type = state.getValue(ChestBlock.TYPE);
-        if (!unified && type != ChestType.SINGLE && HandyIndicator.isBlockEnabled(block)) {
-            Direction neighborDir = type == ChestType.LEFT
-                    ? state.getValue(ChestBlock.FACING).getClockWise()
-                    : state.getValue(ChestBlock.FACING).getCounterClockWise();
-            BlockPos neighborPos = entity.getBlockPos().relative(neighborDir);
-            Level level = entity.getLevel();
-            BlockEntity neighborEntity = level.getBlockEntity(neighborPos);
-            if (neighborEntity instanceof ChestBlockEntity neighborChest) {
-                for (int i = 0; i < neighborChest.getContainerSize(); i++) {
-                    if (!neighborChest.getItem(i).isEmpty()) {
-                        unified = true;
-                        break;
-                    }
-                }
-            }
-        }
-
-        // Update this half
-        boolean currentValue = state.getValue(HandyIndicator.HAS_ITEMS);
-        if (currentValue != unified) {
-            entity.getLevel().setBlock(
-                    entity.getBlockPos(),
-                    state.setValue(HandyIndicator.HAS_ITEMS, unified),
-                    Block.UPDATE_CLIENTS
-            );
-        }
-
-        // Update neighbor half to match
+        BlockPos neighborPos = null;
         if (type != ChestType.SINGLE) {
             Direction neighborDir = type == ChestType.LEFT
                     ? state.getValue(ChestBlock.FACING).getClockWise()
                     : state.getValue(ChestBlock.FACING).getCounterClockWise();
-            BlockPos neighborPos = entity.getBlockPos().relative(neighborDir);
-            Level level = entity.getLevel();
+            neighborPos = entity.getBlockPos().relative(neighborDir);
+            if (enabled && level.getBlockEntity(neighborPos) instanceof ChestBlockEntity neighborChest) {
+                Fill other = fill(neighborChest.getContainerSize(), neighborChest::getItem);
+                unified = new Fill(unified.any() || other.any(), unified.full() && other.full());
+                unified = keepFull(state, unified, () -> (share(container.getContainerSize(), container::getItem)
+                        + share(neighborChest.getContainerSize(), neighborChest::getItem)) / 2);
+            }
+        }
+        if (enabled && neighborPos == null) {
+            unified = keepFull(state, unified, () -> share(container.getContainerSize(), container::getItem));
+        }
+
+        BlockState next = withFill(state, unified);
+        if (next != state) {
+            write(level, entity.getBlockPos(), next);
+        }
+
+        if (neighborPos != null) {
             BlockState neighborState = level.getBlockState(neighborPos);
             if (neighborState.hasProperty(HandyIndicator.HAS_ITEMS)) {
-                boolean neighborCurrent = neighborState.getValue(HandyIndicator.HAS_ITEMS);
-                if (neighborCurrent != unified) {
-                    level.setBlock(
-                            neighborPos,
-                            neighborState.setValue(HandyIndicator.HAS_ITEMS, unified),
-                            Block.UPDATE_CLIENTS
-                    );
+                BlockState neighborNext = withFill(neighborState, unified);
+                if (neighborNext != neighborState) {
+                    write(level, neighborPos, neighborNext);
                 }
             }
         }
     }
 
+    /** Hopper/pot path (they pass their raw item list); evaluated like any other container. */
     public static void updateHasItems(BlockEntity entity, List<ItemStack> inventory) {
-        updateHasItemsCore(entity, () -> anyNonEmpty(inventory));
+        if (entity instanceof Container container) {
+            refresh(entity, container);
+        } else {
+            updateFillCore(entity, () -> fill(inventory.size(), inventory::get));
+        }
+    }
+
+    public static void updateHasItems(BlockEntity entity, Container container) {
+        refresh(entity, container);
+    }
+
+    public static void updateChestHasItems(BlockEntity entity, Container container) {
+        refresh(entity, container);
     }
 
     public static void updateCrafterReadyState(BlockEntity entity, NonNullList<ItemStack> items) {
@@ -251,11 +330,8 @@ public final class ContainerStateHelper {
         boolean currentValue = state.getValue(HandyIndicator.HAS_ITEMS_READY);
         if (currentValue != isReady) {
             HandyIndicator.LOGGER.debug("Crafter at {} ready state: {} -> {}", entity.getBlockPos(), currentValue, isReady);
-            entity.getLevel().setBlock(
-                    entity.getBlockPos(),
-                    state.setValue(HandyIndicator.HAS_ITEMS_READY, isReady),
-                    Block.UPDATE_CLIENTS
-            );
+            write(entity.getLevel(), entity.getBlockPos(),
+                    state.setValue(HandyIndicator.HAS_ITEMS_READY, isReady));
         }
     }
 }

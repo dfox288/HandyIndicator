@@ -1,6 +1,6 @@
 {
 	"config.handyindicator.title": "Handy Indicator",
-	"handyindicator.disconnect.server_missing": "This server does not have Handy Indicator (2.5.1 or newer).\n\nHandy Indicator must be installed on the server as well, or the world shows up scrambled. Ask the server owner to add it, or remove the mod to play here.",
+	"handyindicator.disconnect.server_missing": "This server does not have a matching version of Handy Indicator.\n\nThe server needs Handy Indicator 2.6 or newer as well, or the world shows up scrambled. Ask the server owner to install or update it, or remove the mod to play here.",
 
 	"config.handyindicator.category.general": "General",
 	"config.handyindicator.category.blocks": "Blocks",
@@ -15,6 +15,10 @@
 	"config.handyindicator.indicatorColor.desc": "Color of the indicator on standard containers.",
 	"config.handyindicator.fuelColor": "Fuel Indicator Color",
 	"config.handyindicator.fuelColor.desc": "Color of the fuel indicator on furnace-type blocks.",
+	"config.handyindicator.showFull": "Show Full Containers",
+	"config.handyindicator.showFull.desc": "Containers with no room left get the full color, so you can spot where a sorter or farm is backing up.",
+	"config.handyindicator.fullColor": "Full Color",
+	"config.handyindicator.fullColor.desc": "Color of the indicator on containers that are completely full.",
 
 	"config.handyindicator.hopper": "Hopper",
 	"config.handyindicator.dispenser": "Dispenser",

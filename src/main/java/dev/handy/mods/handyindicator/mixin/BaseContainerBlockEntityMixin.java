@@ -17,14 +17,7 @@ public abstract class BaseContainerBlockEntityMixin {
 
     private void handyindicator$tryUpdate() {
         BaseContainerBlockEntity self = (BaseContainerBlockEntity) (Object) this;
-        BlockState state = self.getBlockState();
-        if (state.hasProperty(HandyIndicator.HAS_ITEMS)) {
-            if (self instanceof ChestBlockEntity chest) {
-                ContainerStateHelper.updateChestHasItems(chest, chest);
-            } else {
-                ContainerStateHelper.updateHasItems(self, self);
-            }
-        }
+        ContainerStateHelper.refresh(self, self);
     }
 
     @Inject(method = "setItem(ILnet/minecraft/world/item/ItemStack;)V", at = @At("TAIL"))

@@ -19,7 +19,8 @@
         "ChestBlockMixin",
         "ChestBlockEntityMixin",
         "ShulkerBoxBlockMixin",
-        "ShulkerBoxBlockEntityMixin"
+        "ShulkerBoxBlockEntityMixin",
+        "BlockEntitySetChangedMixin"
     ],
     "injectors": {
         "defaultRequire": 1

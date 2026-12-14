@@ -26,6 +26,8 @@ public final class HandyIndicatorConfig {
     @SerialEntry public int indicatorColor = 0x6FA9B4;
     @SerialEntry public int fuelColor = 0xCF8261;
     @SerialEntry public int crafterReadyColor = 0x6FDE74;  // Green for "ready"
+    @SerialEntry public boolean showFull = true;
+    @SerialEntry public int fullColor = 0xE0564A;  // Red for "full"
     @SerialEntry public boolean hopperEnabled = true;
     @SerialEntry public boolean dispenserEnabled = true;
     @SerialEntry public boolean dropperEnabled = true;
